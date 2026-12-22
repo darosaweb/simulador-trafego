@@ -592,6 +592,7 @@ async function showScenario(index) {
   $('aviso').hidden = true;
   for (const id of ['info', 'ajuste', 'tempo']) $(id).hidden = false;
   layoutScenarios();
+  if (first && !$('resultados').hidden) showHint();
   if (first) {
     time = replay.begin;
     fit();
@@ -766,7 +767,32 @@ function renderResults() {
   body.append(el('p', 'nota', 'Resultados da simulação mostrada no replay (uma rodada). Clique numa via, medição ou balsa no mapa para ver os números dela.'));
 }
 
+/** Dica da primeira visita: um balão sob o botão Resultados, até a pessoa fechar ou usar o botão. */
+const HINT = 'darosa-trafego-dica-resultados';
+function placeHint() {
+  const hint = $('dica');
+  if (hint.hidden) return;
+  const b = $('resultados').getBoundingClientRect(), w = hint.offsetWidth;
+  const left = Math.min(Math.max(b.left + b.width / 2 - w / 2, 12), innerWidth - w - 12);
+  hint.style.left = `${left}px`;
+  hint.style.top = `${b.bottom + 10}px`;
+  hint.style.setProperty('--seta', `${b.left + b.width / 2 - left}px`);
+}
+function showHint() {
+  try { if (localStorage.getItem(HINT)) return; } catch { /* sem armazenamento: a dica aparece a cada visita */ }
+  $('dica').hidden = false;
+  placeHint();
+}
+function closeHint() {
+  if ($('dica').hidden) return;
+  $('dica').hidden = true;
+  try { localStorage.setItem(HINT, '1'); } catch { /* idem */ }
+}
+$('dica-fechar').onclick = closeHint;
+addEventListener('resize', placeHint);
+
 $('resultados').onclick = () => {
+  closeHint();
   const panel = $('painel');
   panel.hidden = !panel.hidden;
   if (!panel.hidden) renderResults();

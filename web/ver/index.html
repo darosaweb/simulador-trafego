@@ -19,6 +19,15 @@
   button { cursor: pointer; }
   button:hover, select:hover { border-color: var(--accent); }
   #cenario { max-width: 46vw; }
+  #resultados { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); font-weight: 600; padding: 0 14px; display: inline-flex; align-items: center; gap: 7px; }
+  #resultados svg { width: 16px; height: 16px; flex: none; }
+  #resultados:hover { filter: brightness(1.08); }
+
+  /* Dica da primeira visita, apontando para o botão Resultados. */
+  .dica { position: fixed; z-index: 5; width: min(300px, calc(100vw - 24px)); background: var(--accent); color: var(--accent-ink); border-radius: 8px; padding: 12px 14px; font-size: 15px; line-height: 1.4; }
+  .dica::before { content: ""; position: absolute; top: -7px; left: var(--seta, 50%); margin-left: -8px; border: 8px solid transparent; border-top: 0; border-bottom-color: var(--accent); }
+  .dica p { margin: 0 0 10px; }
+  .dica button { background: transparent; color: inherit; border-color: currentColor; height: 32px; font-weight: 600; }
 
   .meio { position: relative; display: flex; flex: 1; min-height: 0; }
   .palco { position: relative; flex: 1; min-width: 0; }
@@ -28,7 +37,8 @@
   .aviso a { pointer-events: auto; color: #ff8ca1; }
   .info { position: absolute; left: 12px; top: 12px; background: rgba(21, 24, 29, .82); color: #fff; border-radius: 6px; padding: 8px 12px; pointer-events: none; }
   .info b { display: block; font-family: var(--display); font-weight: 600; font-size: 30px; line-height: 1; font-variant-numeric: tabular-nums; }
-  .info span { font-size: 13px; color: #c9d1db; font-variant-numeric: tabular-nums; }
+  /* Largura fixa: a caixa não muda de tamanho quando os números ganham ou perdem um dígito. */
+  .info span { display: block; width: 31ch; font-size: 13px; color: #c9d1db; font-variant-numeric: tabular-nums; white-space: nowrap; }
   .ajuste { position: absolute; right: 12px; top: 12px; display: flex; flex-direction: column; gap: 6px; }
   .ajuste button { width: 40px; height: 40px; padding: 0; font-size: 20px; line-height: 1; background: rgba(21, 24, 29, .82); color: #fff; border-color: rgba(255, 255, 255, .25); }
   .ajuste button:hover { border-color: #ff8ca1; }
@@ -70,9 +80,12 @@
   #tocar { width: 44px; height: 40px; padding: 0; font-size: 16px; background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
   #linha { flex: 1; min-width: 60px; accent-color: var(--accent); height: 28px; }
   .relogio { font-variant-numeric: tabular-nums; color: var(--muted); font-size: 14px; white-space: nowrap; }
+  /* Celular: o título fica inteiro na primeira linha; Resultados e os cenários vão para a segunda. */
   @media (max-width: 640px) {
     .barra .marca span, .sep, .relogio { display: none; }
-    .titulo { font-size: 19px; }
+    .barra { flex-wrap: wrap; row-gap: 8px; }
+    .titulo { font-size: 20px; flex-basis: calc(100% - 50px); white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+    #cenario { flex: 1; min-width: 0; max-width: none; }
   }
 </style>
 </head>
@@ -81,7 +94,7 @@
   <a class="marca" href="../" title="Todos os projetos"><img src="../rosa.png" alt=""><span>daRosa <b>Tráfego</b></span></a>
   <div class="sep"></div>
   <h1 class="titulo" id="titulo">Simulação</h1>
-  <button id="resultados" hidden>Resultados</button>
+  <button id="resultados" hidden><svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><rect x="1" y="8" width="3.4" height="7"/><rect x="6.3" y="4" width="3.4" height="11"/><rect x="11.6" y="1" width="3.4" height="14"/></svg>Resultados</button>
   <select id="cenario" aria-label="Cenário" hidden></select>
 </header>
 
@@ -106,6 +119,11 @@
   <header><h2>Resultados</h2><button id="painel-fechar" title="Fechar" aria-label="Fechar">×</button></header>
   <div id="painel-corpo"></div>
 </aside>
+</div>
+
+<div class="dica" id="dica" role="status" hidden>
+  <p><b>Veja os números.</b> Em Resultados você compara os cenários. No mapa, toque numa via, balsa ou veículo para ver os dados dele.</p>
+  <button id="dica-fechar">Entendi</button>
 </div>
 
 <footer class="tempo" id="tempo" hidden>
