@@ -59,7 +59,7 @@
   .painel table { border-collapse: collapse; width: 100%; font-size: 14px; }
   .painel th, .painel td { text-align: left; padding: 5px 6px; border-bottom: 1px solid var(--line); vertical-align: top; }
   .painel .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
-  .painel th.num { white-space: normal; font-weight: 600; }
+  .painel th.num { white-space: normal; overflow-wrap: anywhere; font-weight: 600; }   /* nomes de cenário longos quebram, mesmo sem espaços */
   .painel th.atual { color: var(--accent); }
   .painel .grupo th { font-family: var(--display); font-size: 17px; font-weight: 600; padding-top: 16px; border-bottom: 2px solid var(--line); }
   .painel .melhor { color: #1a8a4a; font-weight: 600; }
