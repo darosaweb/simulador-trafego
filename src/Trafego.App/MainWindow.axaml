@@ -85,6 +85,7 @@
         <Separator />
         <MenuItem Header="Abrir _foto aérea…" Click="OnOpenImage" />
         <MenuItem Header="Exportar _vídeo da simulação…" Click="OnExportVideo" />
+        <MenuItem Header="_Publicar para web…" Click="OnPublishWeb" />
         <Separator />
         <MenuItem Header="Sai_r" Click="OnExit" />
       </MenuItem>
@@ -174,6 +175,7 @@
                   ToolTip.Tip="Avalia cada cenário com as mesmas sementes e abre a comparação" />
         <Button Content="Resultados…" Click="OnOpenResults" />
         <Button Content="Vídeo…" Click="OnExportVideo" ToolTip.Tip="Exporta um vídeo MP4 da simulação, enquadrando o que está na tela" />
+        <Button Content="Web…" Click="OnPublishWeb" ToolTip.Tip="Publica o replay da simulação num site: quem recebe o link assiste no navegador, com zoom e controle do tempo" />
       </WrapPanel>
     </Border>
 

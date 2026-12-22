@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>daRosa Tráfego — simulações</title>
+<meta name="description" content="Simulações de tráfego da daRosa: assista aos modelos no navegador, com zoom e controle do tempo.">
+<link rel="icon" href="favicon.png">
+<link rel="stylesheet" href="base.css">
+<style>
+  .topo { border-bottom: 1px solid var(--line); background: var(--surface); }
+  .topo div, main, footer { max-width: 1120px; margin: 0 auto; padding-left: 20px; padding-right: 20px; }
+  .topo div { padding-top: 14px; padding-bottom: 14px; }
+  main { padding-top: 44px; padding-bottom: 56px; }
+  h1 { font-family: var(--display); font-weight: 700; font-size: clamp(34px, 6vw, 54px); line-height: 1.02; letter-spacing: -.005em; margin: 0 0 14px; max-width: 18ch; text-wrap: balance; }
+  .intro { color: var(--muted); font-size: 18px; max-width: 58ch; margin: 0 0 40px; }
+
+  .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 22px; list-style: none; margin: 0; padding: 0; }
+  .card { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; overflow: hidden; display: flex; flex-direction: column; position: relative;
+          transition: border-color .15s, transform .15s; }
+  .card:hover, .card:focus-within { border-color: var(--accent); transform: translateY(-2px); }
+  .capa { aspect-ratio: 16 / 9; background: var(--stage); display: block; width: 100%; object-fit: cover; }
+  .capa.sem { display: grid; place-items: center; }
+  .capa.sem img { width: 64px; opacity: .55; }
+  .corpo { padding: 16px 18px 18px; display: flex; flex-direction: column; gap: 8px; flex: 1; }
+  .card h2 { font-family: var(--display); font-weight: 600; font-size: 26px; line-height: 1.1; margin: 0; }
+  .card h2 a { color: inherit; text-decoration: none; }
+  .card h2 a::after { content: ""; position: absolute; inset: 0; }   /* o card inteiro é o link */
+  .card p { margin: 0; color: var(--muted); }
+  .meta { margin-top: auto; padding-top: 10px; font-size: 14px; color: var(--muted); display: flex; flex-wrap: wrap; gap: 4px 14px; }
+  .abrir { font-weight: 600; color: var(--accent); margin-top: 4px; }
+
+  .vazio { border: 1px dashed var(--line); border-radius: 10px; padding: 32px; color: var(--muted); max-width: 60ch; }
+  footer { border-top: 1px solid var(--line); padding-top: 18px; padding-bottom: 28px; color: var(--muted); font-size: 14px; }
+  @media (prefers-reduced-motion: reduce) { .card { transition: none; } .card:hover, .card:focus-within { transform: none; } }
+</style>
+</head>
+<body>
+<header class="topo"><div>
+  <a class="marca" href="./"><img src="rosa.png" alt=""><span>daRosa <b>Tráfego</b></span></a>
+</div></header>
+
+<main>
+  <h1>Simulações de tráfego para ver no navegador</h1>
+  <p class="intro">Cada projeto abaixo é uma microssimulação feita no daRosa Tráfego. Abra, aproxime o que interessa,
+    avance ou volte no tempo e compare os cenários estudados. Não é preciso instalar nada.</p>
+  <ul class="cards" id="cards"></ul>
+  <p class="vazio" id="vazio" hidden>Ainda não há projetos publicados aqui.</p>
+</main>
+
+<footer>daRosa Tráfego · simulação de tráfego para projetos viários</footer>
+
+<script>
+const data = d => { const [a, m, dia] = d.slice(0, 10).split('-'); return `${dia}/${m}/${a}`; };
+const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+
+fetch('projetos.json', { cache: 'no-cache' }).then(r => r.ok ? r.json() : []).catch(() => []).then(projetos => {
+  const lista = document.getElementById('cards');
+  document.getElementById('vazio').hidden = projetos.length > 0;
+  for (const p of projetos) {
+    const card = el('li', 'card');
+    let capa;
+    if (p.cover) {
+      capa = new Image();
+      capa.className = 'capa';
+      capa.alt = '';
+      capa.loading = 'lazy';
+      capa.src = `p/${p.slug}/${p.cover}?v=${encodeURIComponent(p.updated)}`;
+    } else {                          // sem capa: a rosa sobre o fundo do mapa
+      capa = el('div', 'capa sem');
+      const rosa = new Image(); rosa.src = 'rosa.png'; rosa.alt = '';
+      capa.append(rosa);
+    }
+    const corpo = el('div', 'corpo');
+    const titulo = el('h2');
+    const link = el('a', null, p.title);
+    link.href = `ver/?p=${encodeURIComponent(p.slug)}`;
+    titulo.append(link);
+    corpo.append(titulo);
+    if (p.description) corpo.append(el('p', null, p.description));
+    const meta = el('div', 'meta');
+    const n = (p.scenarios || []).length;
+    if (n > 1) meta.append(el('span', null, `${n} cenários`));
+    if (p.minutes) meta.append(el('span', null, `${Math.round(p.minutes)} min simulados`));
+    if (p.updated) meta.append(el('span', null, `publicado em ${data(p.updated)}`));
+    corpo.append(meta, el('span', 'abrir', 'Abrir a simulação →'));
+    card.append(capa, corpo);
+    lista.append(card);
+  }
+});
+</script>
+</body>
+</html>

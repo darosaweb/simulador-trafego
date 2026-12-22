@@ -28,4 +28,15 @@
     <Compile Include="$(LibsumoSources)" Link="Libsumo\%(Filename)%(Extension)" />
   </ItemGroup>
 
+  <!--
+    O site de replays (página inicial e visualizador) vai dentro do programa e é gravado na pasta do site a cada
+    publicação. As fontes, a rosa e o ícone são os mesmos do Contador e do app.
+  -->
+  <ItemGroup>
+    <EmbeddedResource Include="..\..\web\**\*" LogicalName="web/%(RecursiveDir)%(Filename)%(Extension)" Link="web\%(RecursiveDir)%(Filename)%(Extension)" />
+    <EmbeddedResource Include="..\..\contador\fontes\*.woff2" LogicalName="web/fontes/%(Filename)%(Extension)" Link="web\fontes\%(Filename)%(Extension)" />
+    <EmbeddedResource Include="..\Trafego.App\Assets\rosa.png" LogicalName="web/rosa.png" Link="web\rosa.png" />
+    <EmbeddedResource Include="..\..\contador\icones\favicon.png" LogicalName="web/favicon.png" Link="web\favicon.png" />
+  </ItemGroup>
+
 </Project>

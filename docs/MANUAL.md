@@ -22,10 +22,11 @@ usando o **SUMO** como motor. No fim, mede e compara cenários — por exemplo, 
 12. [Avaliação e resultados](#12-avaliação-e-resultados)
 13. [Comparando cenários](#13-comparando-cenários)
 14. [Balsas](#14-balsas)
-15. [Atalhos de teclado](#15-atalhos-de-teclado)
-16. [Arquivos](#16-arquivos)
-17. [Problemas comuns](#17-problemas-comuns)
-18. [O que ainda não faz](#18-o-que-ainda-não-faz)
+15. [Publicar na web](#15-publicar-na-web)
+16. [Atalhos de teclado](#16-atalhos-de-teclado)
+17. [Arquivos](#17-arquivos)
+18. [Problemas comuns](#18-problemas-comuns)
+19. [O que ainda não faz](#19-o-que-ainda-não-faz)
 
 ---
 
@@ -458,7 +459,7 @@ no mapa, o painel da direita mostra o nome dele e os botões para gerenciar os c
 
 **Para juntar projetos que você já tem em arquivos separados:** abra um deles e use **Importar…** (ou
 **Cenários → Importar de outro projeto…**) para trazer o outro. Pode escolher vários arquivos de uma vez,
-inclusive pacotes recebidos de outra pessoa (veja "Enviar o projeto para outra pessoa", na seção 16).
+inclusive pacotes recebidos de outra pessoa (veja "Enviar o projeto para outra pessoa", na seção 17).
 
 - Cada cenário importado leva o nome do arquivo, ou "arquivo · cenário" se o arquivo tiver vários cenários.
 - Se os dois projetos usam a **mesma foto** (mesmo nome de arquivo), a rede importada cai no lugar certo,
@@ -575,7 +576,44 @@ propósito. Se a rede travar em outro lugar, os veículos ficam parados até o f
 
 ---
 
-## 15. Atalhos de teclado
+## 15. Publicar na web
+
+Para mostrar o modelo a quem não tem o programa, publique o **replay** dele: uma página que qualquer pessoa abre
+no navegador, no computador ou no celular, sem instalar nada. Ela pode aproximar e arrastar o mapa, pausar, voltar
+e avançar no tempo, mudar a velocidade e trocar de cenário. Ela assiste ao que você simulou: não altera o modelo
+nem simula de novo.
+
+**Como publicar:**
+
+1. Pare a simulação, se estiver rodando, e abra **Arquivo → Publicar para web…**
+2. Dê um **título** e uma **descrição**: é o que aparece no card do projeto na página inicial do site.
+3. Escolha a **pasta do site**. É uma pasta só para todos os projetos publicados; o programa lembra dela.
+4. **Publicar.** O programa simula de novo todos os cenários (mesma semente, mesmo resultado) e grava o replay. No
+   fim, **Ver no navegador** abre o resultado neste computador, para conferir.
+
+**O que fica na pasta do site:**
+
+| Arquivo ou pasta | Conteúdo |
+|---|---|
+| `index.html`, `projetos.json` | a página inicial, com um card por projeto |
+| `ver/` | o visualizador, o mesmo para todos os projetos |
+| `p/nome-do-projeto/` | o projeto: a rede de cada cenário, o replay, a foto de fundo e a capa do card |
+
+**Publicar de novo** o mesmo projeto atualiza o card e o replay dele e mantém o link, mesmo que o título mude. O
+título, a descrição e o endereço ficam gravados no projeto: salve-o depois de publicar. Os outros projetos do site
+não são alterados.
+
+**Pôr no ar:** a pasta é um site estático comum e pode ir para qualquer hospedagem. Na Vercel, de dentro da pasta
+do site: `vercel deploy --prod`. A cada nova publicação, envie a pasta de novo. Quem tem o link de um projeto vê
+também a página inicial, com os outros projetos publicados na mesma pasta: publique ali só o que pode ser visto por
+todos os seus interessados.
+
+O replay guarda a posição de cada veículo a cada meio segundo e a página completa o movimento entre um instante e
+o seguinte. Uma hora de simulação com algumas centenas de veículos fica em torno de 1 MB por cenário, mais a foto.
+
+---
+
+## 16. Atalhos de teclado
 
 | Atalho | Ação |
 |---|---|
@@ -592,7 +630,7 @@ propósito. Se a rede travar em outro lugar, os veículos ficam parados até o f
 
 ---
 
-## 16. Arquivos
+## 17. Arquivos
 
 Para um projeto salvo como `cenario.trafego.json`:
 
@@ -601,6 +639,7 @@ Para um projeto salvo como `cenario.trafego.json`:
 | `cenario.trafego.json` | o projeto: os cenários (cada um com rede, semáforos, demanda e medições) e a configuração da simulação. Ao salvar, a foto de fundo é copiada para a pasta do projeto (se estava em outro lugar) e guardada com caminho relativo: mova ou copie a pasta inteira e a foto vai junto. Se a foto não estiver onde foi gravada, o programa procura uma de mesmo nome ao lado do projeto. Arquivos de versões anteriores abrem normalmente, com a rede como cenário "Atual" |
 | `cenario.sumo/` | arquivos gerados para o SUMO (rede, rotas, semáforos, detectores, configuração) e as saídas das simulações |
 | `cenario.resultados/` | resultados das avaliações (`.resultado.json`) |
+| pasta do site | o que **Publicar para web** grava: fica fora da pasta do projeto, numa pasta só para todos os projetos (seção 15) |
 
 Sem salvar, o programa usa a pasta temporária do Windows (`%TEMP%\trafego`).
 
@@ -627,7 +666,7 @@ gerou: se for mais nova que a de quem recebe, aparece um aviso. Quem recebe prec
 
 ---
 
-## 17. Problemas comuns
+## 18. Problemas comuns
 
 **"SUMO não encontrado"**: instale o Eclipse SUMO e confira se a variável `SUMO_HOME` existe. Depois de
 instalar, feche e abra o terminal e recompile o programa.
@@ -656,7 +695,7 @@ a outra via com um conector.
 
 ---
 
-## 18. O que ainda não faz
+## 19. O que ainda não faz
 
 - Link que cruza outro link no meio do caminho não vira interseção: use conectores no cruzamento.
 - Semáforos só de tempo fixo (sem atuação por detectores) e só em conectores.

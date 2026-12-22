@@ -81,6 +81,8 @@ public sealed class LibsumoSession : IDisposable
         }
         Time = Simulation.getTime();
         _current = this;
+        // As embarcações já estão no lugar antes do primeiro passo (o primeiro quadro da animação e do replay as mostra).
+        Ferries?.Step(Time);
 #else
         throw new InvalidOperationException("Este build foi compilado sem o libsumo (SUMO_HOME não estava definido).");
 #endif

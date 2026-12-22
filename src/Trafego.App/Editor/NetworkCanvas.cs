@@ -754,6 +754,8 @@ public sealed class NetworkCanvas : Control
     private Size _sceneSize;
     /// <summary>Desenhando um quadro de vídeo: só a foto, a rede, os veículos e os semáforos, sem nada de edição.</summary>
     private bool _video;
+    /// <summary>Desenhando a capa do site: como o vídeo, sem a barra de escala.</summary>
+    private bool _cover;
 
     /// <summary>
     /// Desenha um quadro de vídeo com a vista (zoom e deslocamento) e o estado da simulação dados, sem
@@ -773,6 +775,38 @@ public sealed class NetworkCanvas : Control
             (_zoom, _pan, _snapshot) = saved;
             _video = false;
         }
+    }
+
+    /// <summary>
+    /// Capa do projeto no site de replays: a rede inteira enquadrada, com a foto e os veículos do instante dado,
+    /// sem nada de edição. Devolve um PNG.
+    /// </summary>
+    public byte[] RenderCover(SimSnapshot snapshot, int width, int height)
+    {
+        var pts = Net.Links.SelectMany(l => l.Points).ToList();
+        if (pts.Count == 0) pts = [new Vec2(-100, -100), new Vec2(100, 100)];
+        var min = new Vec2(pts.Min(p => p.X), pts.Min(p => p.Y));
+        var max = new Vec2(pts.Max(p => p.X), pts.Max(p => p.Y));
+        var margin = width * 0.06;
+        var zoom = Math.Min((width - 2 * margin) / Math.Max(max.X - min.X, 20), (height - 2 * margin) / Math.Max(max.Y - min.Y, 20));
+        var pan = new Vec2(width / 2.0 - (min.X + max.X) / 2 * zoom, height / 2.0 - (min.Y + max.Y) / 2 * zoom);
+
+        using var bitmap = new RenderTargetBitmap(new PixelSize(width, height), new Vector(96, 96));
+        var saved = (_zoom, _pan, _snapshot);
+        (_zoom, _pan, _snapshot, _video, _cover) = (zoom, pan, snapshot, true, true);
+        try
+        {
+            using var ctx = bitmap.CreateDrawingContext();
+            RenderScene(ctx, new Size(width, height));
+        }
+        finally
+        {
+            (_zoom, _pan, _snapshot) = saved;
+            _video = _cover = false;
+        }
+        using var stream = new MemoryStream();
+        bitmap.Save(stream);
+        return stream.ToArray();
     }
 
     /// <summary>Vista atual (para o vídeo enquadrar o mesmo que está na tela).</summary>
@@ -823,7 +857,7 @@ public sealed class NetworkCanvas : Control
             DrawConnectorPreview(ctx);
             DrawCalibration(ctx);
         }
-        DrawScaleBar(ctx);
+        if (!_cover) DrawScaleBar(ctx);
     }
 
     /// <summary>Legenda do vídeo no canto superior esquerdo: relógio grande e um resumo da simulação.</summary>

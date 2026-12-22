@@ -1,0 +1,38 @@
+/* Base comum da página inicial e do visualizador: fontes e cores da marca daRosa Tráfego. */
+@font-face { font-family: 'Barlow'; font-style: normal; font-weight: 400; font-display: swap; src: url(fontes/Barlow-400.woff2) format('woff2'); }
+@font-face { font-family: 'Barlow'; font-style: normal; font-weight: 500; font-display: swap; src: url(fontes/Barlow-500.woff2) format('woff2'); }
+@font-face { font-family: 'Barlow'; font-style: normal; font-weight: 600; font-display: swap; src: url(fontes/Barlow-600.woff2) format('woff2'); }
+@font-face { font-family: 'Barlow Condensed'; font-style: normal; font-weight: 500; font-display: swap; src: url(fontes/BarlowCondensed-500.woff2) format('woff2'); }
+@font-face { font-family: 'Barlow Condensed'; font-style: normal; font-weight: 600; font-display: swap; src: url(fontes/BarlowCondensed-600.woff2) format('woff2'); }
+@font-face { font-family: 'Barlow Condensed'; font-style: normal; font-weight: 700; font-display: swap; src: url(fontes/BarlowCondensed-700.woff2) format('woff2'); }
+
+:root {
+  --bg: #fff7f6;
+  --surface: #ffffff;
+  --line: #ecd9d8;
+  --fg: #231f20;
+  --muted: #6b5d5f;
+  --accent: #cc3467;
+  --accent-ink: #ffffff;
+  --stage: #15181d;
+  --display: "Barlow Condensed", "Arial Narrow", "Roboto Condensed", system-ui, sans-serif;
+  --body: "Barlow", system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #1b1718; --surface: #262021; --line: #3d3334; --fg: #f6eeee; --muted: #b3a3a4;
+    --accent: #ff8ca1; --accent-ink: #231f20; color-scheme: dark;
+  }
+}
+
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html, body { margin: 0; }
+body { background: var(--bg); color: var(--fg); font-family: var(--body); font-size: 16px; line-height: 1.5; }
+a { color: var(--accent); }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+.marca { display: inline-flex; align-items: center; gap: 10px; text-decoration: none; color: var(--fg); }
+.marca img { width: 36px; height: 36px; }
+.marca span { font-family: var(--display); font-size: 26px; font-weight: 500; letter-spacing: .01em; line-height: 1; }
+.marca b { font-weight: 700; color: var(--accent); }

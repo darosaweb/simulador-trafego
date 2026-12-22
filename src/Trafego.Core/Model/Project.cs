@@ -15,6 +15,15 @@ public sealed class Background
     public Vec2 ToPixel(Vec2 world) => (world - Origin) / MetersPerPixel;
 }
 
+/// <summary>Como o projeto aparece no site de replays (veja Publicar para web): fica gravado para a próxima publicação.</summary>
+public sealed class Publication
+{
+    public string Title { get; set; } = "";
+    public string Description { get; set; } = "";
+    /// <summary>Nome do projeto no endereço do site; não muda depois da primeira publicação, para o link continuar valendo.</summary>
+    public string Slug { get; set; } = "";
+}
+
 /// <summary>Régua usada para calibrar a foto: dois pontos da imagem (px) e a distância real entre eles.</summary>
 public sealed class Calibration
 {
@@ -86,6 +95,8 @@ public sealed class Project
     /// <summary>Índice do cenário em edição.</summary>
     public int ActiveScenario { get; set; }
     public SimulationSettings Simulation { get; set; } = new();
+    /// <summary>Título e descrição com que o projeto foi publicado na web (null = nunca publicado).</summary>
+    public Publication? Publication { get; set; }
 
     [JsonIgnore]
     public Scenario Active

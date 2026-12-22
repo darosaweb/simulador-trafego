@@ -33,6 +33,12 @@ ocupação, quem ficou para a próxima) entram na comparação de cenários. Exe
 O controle é feito passo a passo pelo libsumo (`src/Trafego.Sumo/FerrySystem.cs`); no Avaliar, cada replicação
 com balsa roda num processo do próprio programa (`Trafego.exe --replicacao`), para continuar em paralelo.
 
+**Replay na web:** **Arquivo → Publicar para web…** simula os cenários e grava um site estático com o replay: quem
+recebe o link assiste no navegador (zoom, linha do tempo, troca de cenário), sem instalar nada. A página inicial mostra
+um card por projeto publicado. O visualizador é JavaScript puro sobre canvas (`web/`), sem etapa de build; o formato do
+replay está descrito em `src/Trafego.Core/Web/ReplayFile.cs`. A pasta gerada vai para qualquer hospedagem estática
+(Vercel, GitHub Pages, IIS).
+
 **Contador de Vias** ([contador/](contador/LEIA-ME.md)): app de celular (PWA, funciona offline) para contar
 carros e caminhões em campo. O CSV dele entra na demanda por **Rede → Demanda… → Importar contagens…**.
 Publicado pelo GitHub Pages em `https://darosaweb.github.io/simulador-trafego/contador/`.

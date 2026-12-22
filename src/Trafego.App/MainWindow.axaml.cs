@@ -945,6 +945,38 @@ public partial class MainWindow : Window
         }
     }
 
+    /// <summary>Publicar para web: como o vídeo, precisa da simulação parada e não deixa a rede mudar enquanto grava.</summary>
+    private async void OnPublishWeb(object? sender, RoutedEventArgs e)
+    {
+        if (_sim.Active)
+        {
+            SetStatus("Pare a simulação (■ Parar) antes de publicar para web.");
+            return;
+        }
+        if (!LibsumoSession.Available)
+        {
+            SetStatus("SUMO não encontrado: instale o Eclipse SUMO e defina SUMO_HOME.");
+            return;
+        }
+        var window = new WebPublishWindow(MapCanvas, _editor.Project, ScenarioDirectory(), ProjectName);
+        _editor.SetReadOnly(true);
+        EvalRun.IsEnabled = SimRun.IsEnabled = false;
+        try
+        {
+            await window.ShowDialog(this);
+        }
+        finally
+        {
+            _editor.SetReadOnly(false);
+            EvalRun.IsEnabled = SimRun.IsEnabled = true;
+        }
+        if (window.ProjectChanged)
+        {
+            _editor.Checkpoint();
+            SetStatus("Publicado. Salve o projeto para guardar o título e o endereço da publicação.");
+        }
+    }
+
     private ResultsWindow? _resultsWindow;
 
     private void OnOpenResults(object? sender, RoutedEventArgs e) => OpenResults(null);
