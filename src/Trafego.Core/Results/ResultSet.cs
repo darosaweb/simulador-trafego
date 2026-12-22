@@ -53,6 +53,9 @@ public sealed class NetworkKpis
         (nameof(Collisions), "Colisões", ""),
     ];
 
+    /// <summary>Na comparação de cenários, o menor valor é o melhor (só atendidos e velocidade são "quanto mais, melhor").</summary>
+    public static bool LowerIsBetter(string key) => key is not (nameof(Completed) or nameof(MeanSpeedKmh));
+
     public double Get(string key) => (double)typeof(NetworkKpis).GetProperty(key)!.GetValue(this)!;
     public void Set(string key, double v) => typeof(NetworkKpis).GetProperty(key)!.SetValue(this, v);
 }
@@ -73,6 +76,9 @@ public sealed class MeasurementResult
     public MeasurementKind Kind { get; set; }
     public List<IntervalValues> Intervals { get; set; } = [];
     public Dictionary<string, double> Total { get; set; } = [];
+
+    /// <summary>Na comparação de cenários, o menor valor é o melhor (fila, espera, atraso…); volume, velocidade, viagens e ocupação, o maior.</summary>
+    public static bool LowerIsBetter(string key) => key is not ("volume" or "vehicles" or "speed" or "trips" or "occupancy");
 
     /// <summary>Rótulos das chaves de cada tipo de medição, na ordem de exibição.</summary>
     public static (string Key, string Label)[] FieldsOf(MeasurementKind k) => k switch

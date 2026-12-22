@@ -5,8 +5,11 @@ namespace Trafego.Core.Web;
 /// <summary>Um veículo num quadro do replay: centro (m), direção (rad, 0 = leste, horário na tela) e tamanho (m).</summary>
 public readonly record struct ReplayVehicle(string Id, double X, double Y, double Heading, double Length, double Width, bool Truck);
 
-/// <summary>Casco de uma embarcação num quadro: o link e o trecho dele (frações 0–1) que o casco ocupa. Link -1 = sem casco.</summary>
-public readonly record struct ReplayHull(int LinkId, double From, double To);
+/// <summary>
+/// Casco de uma embarcação num quadro: o link e o trecho dele (frações 0–1) que o casco ocupa, e quantos veículos
+/// estão a bordo. Link -1 = sem casco.
+/// </summary>
+public readonly record struct ReplayHull(int LinkId, double From, double To, int Aboard = 0);
 
 /// <summary>Cor de uma cabeça semafórica num quadro.</summary>
 public enum ReplaySignal : byte { Red = 0, Amber = 1, Green = 2 }
@@ -20,12 +23,13 @@ public enum ReplaySignal : byte { Red = 0, Amber = 1, Green = 2 }
 /// "TRFR", versão u16, reserva u16; início f64 (s), passo f32 (s); quadros u32, veículos u32, semáforos u16, cascos u16;
 /// por veículo: quadro inicial u32, quadros u32, comprimento u16 (cm), largura u16 (cm), marcas u8 (1 = caminhão), 3 de reserva;
 /// por veículo: x i32 × quadros (o primeiro em cm, os demais a diferença), y idem, direção u16 × quadros (0–65535 = 0–2π);
-/// por semáforo: cor u8 × quadros; por casco: link i32 × quadros, de u16 × quadros, até u16 × quadros (0–65535 = 0–1).
+/// por semáforo: cor u8 × quadros; por casco: link i32 × quadros, de u16 × quadros, até u16 × quadros (0–65535 = 0–1)
+/// e, da versão 2 em diante, veículos a bordo u16 × quadros.
 /// </summary>
 public sealed class ReplayBuilder(double begin, double frameSeconds, int signals, int hulls)
 {
     public const uint Magic = 0x52465254; // "TRFR"
-    public const ushort Version = 1;
+    public const ushort Version = 2;
 
     private sealed class Track
     {
@@ -113,6 +117,7 @@ public sealed class ReplayBuilder(double begin, double frameSeconds, int signals
             foreach (var h in hull) w.Write(h.LinkId);
             foreach (var h in hull) w.Write(PackFraction(h.From));
             foreach (var h in hull) w.Write(PackFraction(h.To));
+            foreach (var h in hull) w.Write((ushort)Math.Clamp(h.Aboard, 0, 65535));
         }
     }
 
@@ -150,7 +155,7 @@ public sealed class Replay
         using var r = new BinaryReader(gzip);
         if (r.ReadUInt32() != ReplayBuilder.Magic) throw new InvalidDataException("Não é um arquivo de replay.");
         var version = r.ReadUInt16();
-        if (version != ReplayBuilder.Version) throw new InvalidDataException($"Versão de replay desconhecida ({version}).");
+        if (version is < 1 or > ReplayBuilder.Version) throw new InvalidDataException($"Versão de replay desconhecida ({version}).");
         r.ReadUInt16();
         var begin = r.ReadDouble();
         var dt = r.ReadSingle();
@@ -184,7 +189,10 @@ public sealed class Replay
             for (var k = 0; k < frames; k++) link[k] = r.ReadInt32();
             for (var k = 0; k < frames; k++) from[k] = r.ReadUInt16() / 65535.0;
             for (var k = 0; k < frames; k++) to[k] = r.ReadUInt16() / 65535.0;
-            replay.Hulls.Add([.. Enumerable.Range(0, frames).Select(k => new ReplayHull(link[k], from[k], to[k]))]);
+            var aboard = new int[frames];
+            if (version >= 2)
+                for (var k = 0; k < frames; k++) aboard[k] = r.ReadUInt16();
+            replay.Hulls.Add([.. Enumerable.Range(0, frames).Select(k => new ReplayHull(link[k], from[k], to[k], aboard[k]))]);
         }
         return replay;
     }

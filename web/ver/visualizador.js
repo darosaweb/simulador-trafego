@@ -13,6 +13,10 @@ const TAU = Math.PI * 2;
 const view = { zoom: 1, panX: 0, panY: 0 };      // tela (px) = mundo (m) × zoom + pan
 const loaded = new Map();                        // índice do cenário → { scene, replay }
 let manifest = null, scene = null, replay = null, background = null;
+let results = [];                                // por cenário: os resultados (null enquanto carregam ou se não há)
+let current = 0;                                 // índice do cenário na tela
+let selected = null;                             // objeto clicado no mapa: { type, … }
+const shown = { vehicles: [], hulls: [] };       // o que o último quadro desenhou, para achar o que foi clicado
 let time = 0, playing = false, speed = 10, dirty = true, scrubbing = false;
 
 // ---------------------------------------------------------------- replay
@@ -24,7 +28,8 @@ async function loadReplay(url) {
   const buf = await new Response(res.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
   const d = new DataView(buf);
   if (d.getUint32(0, true) !== 0x52465254) throw new Error('arquivo de replay inválido');
-  if (d.getUint16(4, true) !== 1) throw new Error('replay de uma versão mais nova: atualize a página');
+  const version = d.getUint16(4, true);
+  if (version < 1 || version > 2) throw new Error('replay de uma versão mais nova: atualize a página');
   const begin = d.getFloat64(8, true), dt = d.getFloat32(16, true);
   const frames = d.getUint32(20, true), n = d.getUint32(24, true);
   const nSignals = d.getUint16(28, true), nHulls = d.getUint16(30, true);
@@ -60,7 +65,9 @@ async function loadReplay(url) {
     for (let k = 0; k < frames; k++, o += 4) link[k] = d.getInt32(o, true);
     for (let k = 0; k < frames; k++, o += 2) from[k] = d.getUint16(o, true) / 65535;
     for (let k = 0; k < frames; k++, o += 2) to[k] = d.getUint16(o, true) / 65535;
-    hulls.push({ link, from, to });
+    const aboard = new Uint16Array(frames);        // da versão 2 em diante
+    if (version >= 2) for (let k = 0; k < frames; k++, o += 2) aboard[k] = d.getUint16(o, true);
+    hulls.push({ link, from, to, aboard, counted: version >= 2 });
   }
   return { begin, dt, frames, end: begin + Math.max(0, frames - 1) * dt, n, start, count, offset, length, width, truck, X, Y, H, signals, hulls };
 }
@@ -135,7 +142,12 @@ function prepareScene(s) {
   const slots = [];                              // casco do replay → balsa
   for (const f of s.ferries ?? [])
     for (let v = 0; v < (f.vessels ?? 1); v++) slots.push(f);
-  return { ...s, links, connectors, signals: s.signals ?? [], linkById: new Map(links.map(l => [l.id ?? 0, l])), slots, arrows: null, arrowKey: null };
+  const measurements = (s.measurements ?? []).map(m => {
+    let area = null;
+    if (m.area) { area = new Path2D(); trace(area, m.area, true); }
+    return { ...m, id: m.id ?? 0, areaPath: area };
+  });
+  return { ...s, links, connectors, measurements, signals: s.signals ?? [], linkById: new Map(links.map(l => [l.id ?? 0, l])), slots, arrows: null, arrowKey: null };
 }
 
 /** Setas de sentido no centro de cada faixa, a uns 120 px uma da outra; refeitas só quando o zoom muda bastante. */
@@ -168,6 +180,9 @@ function arrowsFor(s) {
 
 const EDGE = 'rgba(235,238,242,.86)';
 const SIGNAL = ['#e74c3c', '#f1c40f', '#2ecc71'];
+const SIGNAL_NAME = ['vermelho', 'amarelo', 'verde'];
+const MEASURE = { count: '#00bbf9', queue: '#ff5d73', travelTime: '#9be564' };
+const ACCENT = '#4cc2ff';
 
 /** Cor pela velocidade: vermelho parado → amarelo → verde a 60 km/h ou mais; caminhão mais escuro. */
 const SPEED_COLORS = Array.from({ length: 32 }, (_, i) => {
@@ -221,15 +236,25 @@ function draw() {
   ctx.fillStyle = 'rgba(235,238,242,.78)';
   ctx.fill(arrowsFor(scene));
 
+  if (selected?.type === 'link' || selected?.type === 'connector') {
+    ctx.strokeStyle = ACCENT;
+    ctx.lineWidth = 3 * px;
+    ctx.stroke(selected.road.outlinePath);
+  }
+  drawMeasurements(px);
+
   let present = 0, stopped = 0;
+  shown.vehicles.length = shown.hulls.length = 0;
   if (replay) {
     const f = Math.min(Math.max((time - replay.begin) / replay.dt, 0), Math.max(0, replay.frames - 1));
     const i0 = Math.floor(f), a = f - i0;
+    shown.frame = i0;
     drawHulls(i0, a, px);
     [present, stopped] = drawVehicles(i0, a, px);
     drawSignals(i0, px);
   }
   drawScale(dpr);
+  showSelection();
   $('hora').textContent = clock(time);
   $('resumo').textContent = `${present} veículo${present === 1 ? '' : 's'} na rede · ${stopped} parado${stopped === 1 ? '' : 's'}`;
 }
@@ -252,7 +277,12 @@ function drawHulls(i0, a, px) {
     ctx.lineWidth = 2 * px;
     const hull = ribbon(slice(link.axisLine, s0, s1), -half, half);
     ctx.fill(hull);
+    if (selected?.type === 'hull' && selected.slot === s) {
+      ctx.strokeStyle = ACCENT;
+      ctx.lineWidth = 3.5 * px;
+    }
     ctx.stroke(hull);
+    shown.hulls.push({ slot: s, path: hull, ferry, aboard: h.counted ? h.aboard[i0] : null, moving: Math.abs(h.from[Math.min(i0 + 1, replay.frames - 1)] - h.from[i0]) > 1e-6 });
     if (lanes < 2) continue;
     const inner = slice(link.axisLine, s0 + 1, Math.max(s0 + 1.5, s1 - 1)), lines = new Path2D();
     for (let k = 1; k < lanes; k++) trace(lines, offsetLine(inner, -deck / 2 + k * laneWidth), false);
@@ -284,6 +314,7 @@ function drawVehicles(i0, a, px) {
     present++;
     if (speed < 0.1) stopped++;
 
+    shown.vehicles.push(v, x, y, h, speed);
     const b = Math.round(Math.min(speed / (60 / 3.6), 1) * 15) + (r.truck[v] ? 16 : 0);
     const path = buckets[b] ??= new Path2D();
     const fx = Math.cos(h) * r.length[v] / 2, fy = Math.sin(h) * r.length[v] / 2;
@@ -302,7 +333,41 @@ function drawVehicles(i0, a, px) {
     ctx.fill(buckets[b]);
     ctx.stroke(buckets[b]);
   }
+  if (selected?.type === 'vehicle') {              // o veículo escolhido: um anel em volta
+    const i = indexOfShown(selected.v);
+    if (i >= 0) {
+      ctx.strokeStyle = ACCENT;
+      ctx.lineWidth = 2.5 * px;
+      ctx.beginPath();
+      ctx.arc(shown.vehicles[i + 1], shown.vehicles[i + 2], r.length[selected.v] / 2 + 1.2 + 3 * px, 0, TAU);
+      ctx.stroke();
+    }
+  }
   return [present, stopped];
+}
+
+function indexOfShown(v) {
+  for (let i = 0; i < shown.vehicles.length; i += 5) if (shown.vehicles[i] === v) return i;
+  return -1;
+}
+
+/** Medições: a área em que a fila é medida e as barras que atravessam a pista (azul contagem, vermelho fila, verde tempo de viagem). */
+function drawMeasurements(px) {
+  ctx.lineCap = 'butt';
+  for (const m of scene.measurements) {
+    const on = selected?.type === 'measurement' && selected.m === m;
+    if (m.areaPath) {
+      ctx.fillStyle = on ? 'rgba(255,93,115,.42)' : 'rgba(255,93,115,.24)';
+      ctx.fill(m.areaPath);
+    }
+    for (const [color, w] of [[on ? ACCENT : '#000', Math.max(1.4, (on ? 8 : 6) * px)], [MEASURE[m.kind] ?? MEASURE.travelTime, Math.max(0.9, 3.5 * px)]]) {
+      ctx.strokeStyle = color;
+      ctx.lineWidth = w;
+      ctx.beginPath();
+      for (const b of m.bars ?? []) { ctx.moveTo(b[0], b[1]); ctx.lineTo(b[2], b[3]); }
+      ctx.stroke();
+    }
+  }
 }
 
 /** Cabeças semafóricas: uma barra atravessando o começo do conector, na cor do grupo naquele instante. */
@@ -388,6 +453,12 @@ canvas.addEventListener('pointermove', e => {
   p.y = e.offsetY;
   dirty = true;
 });
+let press = null;                                 // onde o toque começou: sem arrastar, é um clique num objeto
+canvas.addEventListener('pointerdown', e => { press = pointers.size === 1 ? { x: e.offsetX, y: e.offsetY } : null; });
+canvas.addEventListener('pointerup', e => {
+  if (press && Math.hypot(e.offsetX - press.x, e.offsetY - press.y) < 5) select(pick(e.offsetX, e.offsetY));
+  press = null;
+});
 for (const type of ['pointerup', 'pointercancel'])
   canvas.addEventListener(type, e => {
     pointers.delete(e.pointerId);
@@ -401,7 +472,18 @@ canvas.addEventListener('wheel', e => {
 $('mais').onclick = () => zoomAt(canvas.clientWidth / 2, canvas.clientHeight / 2, 1.5);
 $('menos').onclick = () => zoomAt(canvas.clientWidth / 2, canvas.clientHeight / 2, 1 / 1.5);
 $('enquadrar').onclick = fit;
-new ResizeObserver(() => { dirty = true; layoutScenarios(); }).observe(canvas);
+// O mapa mudou de tamanho (janela, painel de resultados): o que estava no centro continua no centro.
+let stage = { w: canvas.clientWidth, h: canvas.clientHeight };
+new ResizeObserver(() => {
+  const w = canvas.clientWidth, h = canvas.clientHeight;
+  if (scene && stage.w > 0 && w > 0) {
+    view.panX += (w - stage.w) / 2;
+    view.panY += (h - stage.h) / 2;
+  }
+  stage = { w, h };
+  dirty = true;
+  layoutScenarios();
+}).observe(canvas);
 
 // ---------------------------------------------------------------- tempo
 
@@ -494,6 +576,7 @@ async function showScenario(index) {
   $('aviso').textContent = `Carregando ${manifest.scenarios.length > 1 ? `o cenário “${files.name}”` : 'a simulação'}…`;
   let entry = loaded.get(index);
   if (!entry) {
+    loadResults(index);
     const [sceneJson, rep] = await Promise.all([
       fetch(base + files.scene).then(r => { if (!r.ok) throw new Error('cena não encontrada'); return r.json(); }),
       loadReplay(base + files.replay),
@@ -503,6 +586,8 @@ async function showScenario(index) {
   }
   const first = !scene;
   ({ scene, replay } = entry);
+  current = index;
+  select(null);
   $('intervalo').textContent = `${clock(replay.begin).slice(0, 5)} – ${clock(replay.end).slice(0, 5)}`;
   $('aviso').hidden = true;
   for (const id of ['info', 'ajuste', 'tempo']) $(id).hidden = false;
@@ -513,6 +598,180 @@ async function showScenario(index) {
     setPlaying(true);
   } else seek(time);                             // trocar de cenário mantém o instante e a vista
 }
+
+// ---------------------------------------------------------------- objeto escolhido
+
+function distanceToSegment(x, y, ax, ay, bx, by) {
+  const dx = bx - ax, dy = by - ay, t = Math.min(Math.max(((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy || 1), 0), 1);
+  return Math.hypot(x - ax - dx * t, y - ay - dy * t);
+}
+
+/** O que está sob o ponto (px da tela), do que fica por cima para o que fica por baixo. */
+function pick(sx, sy) {
+  if (!scene) return null;
+  const x = (sx - view.panX) / view.zoom, y = (sy - view.panY) / view.zoom, reach = 5 / view.zoom;
+  let best = null, bestD = Infinity;
+  for (let i = 0; i < shown.vehicles.length; i += 5) {
+    const v = shown.vehicles[i], dx = x - shown.vehicles[i + 1], dy = y - shown.vehicles[i + 2], h = shown.vehicles[i + 3];
+    const along = dx * Math.cos(h) + dy * Math.sin(h), across = -dx * Math.sin(h) + dy * Math.cos(h);
+    if (Math.abs(along) <= replay.length[v] / 2 + reach && Math.abs(across) <= replay.width[v] / 2 + reach && Math.hypot(dx, dy) < bestD) {
+      bestD = Math.hypot(dx, dy);
+      best = { type: 'vehicle', v };
+    }
+  }
+  if (best) return best;
+  for (let i = 0; i < scene.signals.length; i++) {
+    const s = scene.signals[i];
+    if (distanceToSegment(x, y, s.a[0], s.a[1], s.b[0], s.b[1]) <= reach + 1) return { type: 'signal', i };
+  }
+  for (const m of scene.measurements)
+    for (const b of m.bars ?? [])
+      if (distanceToSegment(x, y, b[0], b[1], b[2], b[3]) <= reach + 1) return { type: 'measurement', m };
+
+  const dpr = window.devicePixelRatio || 1;
+  ctx.setTransform(dpr * view.zoom, 0, 0, dpr * view.zoom, dpr * view.panX, dpr * view.panY);
+  // Dentro do contorno, ou a poucos pixels dele (de longe, uma via tem só uns pixels de largura).
+  ctx.lineWidth = 2 * reach;
+  const inside = path => ctx.isPointInPath(path, sx * dpr, sy * dpr) || ctx.isPointInStroke(path, sx * dpr, sy * dpr);
+  for (const h of shown.hulls) if (inside(h.path)) return { type: 'hull', slot: h.slot };
+  for (const m of scene.measurements) if (m.areaPath && inside(m.areaPath)) return { type: 'measurement', m };
+  for (const c of scene.connectors) if (inside(c.outlinePath)) return { type: 'connector', road: c };
+  for (const l of scene.links) if (inside(l.outlinePath)) return { type: 'link', road: l };
+  return null;
+}
+
+function select(what) {
+  selected = what;
+  dirty = true;
+}
+
+const number = v => v == null ? '—' : v.toLocaleString('pt-BR', { maximumFractionDigits: Math.abs(v) >= 100 ? 0 : 1 });
+const lanes = n => `${n} faixa${n === 1 ? '' : 's'}`;
+
+/** Título e linhas do cartão do objeto escolhido; null se ele não está mais no mapa. */
+function describe(sel) {
+  const res = results[current];
+  if (sel.type === 'vehicle') {
+    const i = indexOfShown(sel.v);
+    if (i < 0) return null;                      // saiu da rede
+    const kmh = shown.vehicles[i + 4] * 3.6;
+    return [replay.truck[sel.v] ? 'Caminhão' : 'Carro', [kmh < 0.5 ? 'Parado' : `${Math.round(kmh)} km/h`, `${number(replay.length[sel.v])} m de comprimento`]];
+  }
+  if (sel.type === 'signal') return ['Semáforo', [`Agora: ${SIGNAL_NAME[replay.signals[sel.i]?.[shown.frame] ?? 0]}`]];
+  if (sel.type === 'connector') return [sel.road.name || 'Conector', [`Conector · ${lanes(sel.road.centers.length)} · ${Math.round(sel.road.axisLine.len)} m`]];
+  if (sel.type === 'link') {
+    const r = sel.road, lines = [`${r.water ? 'Travessia de balsa' : 'Via'} · ${lanes(r.centers.length)} · ${Math.round(r.axisLine.len)} m`];
+    const link = res?.links?.find(l => (l.id ?? 0) === (r.id ?? 0));
+    if (link && !r.water) {
+      if (link.volumeVph != null) lines.push(`Volume: ${number(link.volumeVph)} veíc/h`);
+      if (link.meanSpeedKmh != null) lines.push(`Velocidade média: ${number(link.meanSpeedKmh)} km/h`);
+      if (link.delayPerVehicle != null) lines.push(`Atraso: ${number(link.delayPerVehicle)} s/veíc`);
+    }
+    return [r.name || 'Via', lines];
+  }
+  if (sel.type === 'hull') {
+    const h = shown.hulls.find(x => x.slot === sel.slot);
+    if (!h) return null;
+    const lines = [h.moving ? 'Navegando' : 'Atracada'];
+    if (h.aboard != null) lines.push(`${h.aboard} veículo${h.aboard === 1 ? '' : 's'} a bordo`);
+    const m = res?.measurements?.find(x => x.kind === 'ferry' && (x.id ?? 0) === (h.ferry.id ?? 0));
+    for (const ind of m?.total ?? []) if (ind.value != null && ['trips', 'vehicles', 'occupancy', 'meanWait'].includes(ind.key)) lines.push(`${ind.label}: ${number(ind.value)}`);
+    return [h.ferry.name || 'Balsa', lines];
+  }
+  if (sel.type === 'measurement') {
+    const m = res?.measurements?.find(x => x.kind !== 'ferry' && (x.id ?? 0) === sel.m.id);
+    const kind = m?.kindName ?? { count: 'Contagem', queue: 'Fila', travelTime: 'Tempo de viagem' }[sel.m.kind];
+    const lines = [kind];
+    if (m) {
+      const now = m.intervals.find(iv => time >= iv.begin && time < iv.end) ?? (time >= replay.end ? m.intervals.at(-1) : null);
+      m.total.forEach((ind, k) => {
+        if (ind.value == null && now?.values[k] == null) return;
+        lines.push(`${ind.label}: ${number(ind.value)}` + (now ? ` · agora ${number(now.values[k])}` : ''));
+      });
+      if (now) lines.push(`"Agora" é o intervalo ${clock(now.begin).slice(0, 5)}–${clock(now.end).slice(0, 5)}`);
+    }
+    return [sel.m.name || kind, lines];
+  }
+  return null;
+}
+
+let shownCard = '';
+function showSelection() {
+  const card = $('escolhido'), text = selected ? describe(selected) : null;
+  if (selected && !text) selected = null;
+  const key = text ? JSON.stringify(text) : '';
+  if (key === shownCard) return;
+  shownCard = key;
+  card.hidden = !text;
+  if (!text) return;
+  $('escolhido-titulo').textContent = text[0];
+  $('escolhido-linhas').replaceChildren(...text[1].map(line => Object.assign(document.createElement('li'), { textContent: line })));
+}
+$('escolhido-fechar').onclick = () => select(null);
+
+// ---------------------------------------------------------------- resultados
+
+function loadResults(index) {
+  const file = manifest.scenarios[index].results;
+  if (!file || results[index]) return;
+  results[index] = fetch(base + file).then(r => r.ok ? r.json() : null).catch(() => null).then(json => {
+    results[index] = json;
+    dirty = true;
+    if (!$('painel').hidden) renderResults();
+    return json;
+  });
+}
+
+/** Tabela de resultados: uma coluna por cenário; em cada linha, o melhor valor em destaque. */
+function renderResults() {
+  const body = $('painel-corpo'), names = manifest.scenarios.map(s => s.name);
+  const sets = results.map(r => r && typeof r.then !== 'function' ? r : null);
+  if (sets.every(s => !s)) { body.textContent = 'Carregando os resultados…'; return; }
+  const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+  const table = el('table'), head = el('tr');
+  head.append(el('th', null, 'Indicador'));
+  names.forEach((n, i) => head.append(el('th', i === current ? 'num atual' : 'num', n)));
+  table.append(head);
+
+  const section = title => { const tr = el('tr', 'grupo'); const th = el('th', null, title); th.colSpan = names.length + 1; tr.append(th); table.append(tr); };
+  const row = (label, values, lowerIsBetter) => {
+    const known = values.filter(v => v != null);
+    if (known.length === 0) return;
+    const best = known.length > 1 && new Set(known).size > 1 ? (lowerIsBetter ? Math.min(...known) : Math.max(...known)) : null;
+    const tr = el('tr');
+    tr.append(el('td', null, label));
+    values.forEach(v => tr.append(el('td', v != null && v === best ? 'num melhor' : 'num', number(v))));
+    table.append(tr);
+  };
+
+  section('Rede inteira');
+  const first = sets.find(s => s);
+  for (const ind of first.network) {
+    const values = sets.map(s => s?.network.find(x => x.key === ind.key)?.value ?? null);
+    if (['Teleports', 'Collisions', 'NotInserted'].includes(ind.key) && values.every(v => !v)) continue;   // só aparecem quando há algum
+    row(ind.label, values, ind.lowerIsBetter);
+  }
+  // Medições com o mesmo nome e tipo em cenários diferentes comparam entre si.
+  const seen = new Set();
+  for (const s of sets) for (const m of s?.measurements ?? []) {
+    const key = m.kind + '|' + m.name;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    const same = sets.map(x => x?.measurements.find(y => y.kind === m.kind && y.name === m.name));
+    section(`${m.name} · ${m.kindName}`);
+    m.total.forEach((ind, k) => row(ind.label, same.map(x => x?.total[k]?.value ?? null), ind.lowerIsBetter));
+  }
+  body.replaceChildren(table);
+  if (names.length > 1) body.append(el('p', 'nota', 'Em verde, o melhor valor de cada linha.'));
+  body.append(el('p', 'nota', 'Resultados da simulação mostrada no replay (uma rodada). Clique numa via, medição ou balsa no mapa para ver os números dela.'));
+}
+
+$('resultados').onclick = () => {
+  const panel = $('painel');
+  panel.hidden = !panel.hidden;
+  if (!panel.hidden) renderResults();
+};
+$('painel-fechar').onclick = () => { $('painel').hidden = true; };
 
 async function main() {
   if (!slug) return fail('Nenhum projeto escolhido.');
@@ -535,6 +794,11 @@ async function main() {
     image.src = base + manifest.background.file;
   }
 
+  results = manifest.scenarios.map(() => null);
+  if (manifest.scenarios.some(s => s.results)) {
+    $('resultados').hidden = false;
+    manifest.scenarios.forEach((_, i) => loadResults(i));
+  }
   const select = $('cenario'), tabs = $('abas');
   const choose = index => showScenario(index).catch(e => fail(`Não foi possível abrir o cenário: ${e.message}.`));
   manifest.scenarios.forEach((s, i) => {

@@ -583,6 +583,16 @@ no navegador, no computador ou no celular, sem instalar nada. Ela pode aproximar
 e avançar no tempo, mudar a velocidade e trocar de cenário. Ela assiste ao que você simulou: não altera o modelo
 nem simula de novo.
 
+Além da animação, a página traz:
+
+- **Resultados:** o botão no alto abre a tabela com os indicadores da rede e de cada medição e balsa, uma coluna
+  por cenário, com o melhor valor de cada linha em verde. Medições de mesmo nome e tipo em cenários diferentes ficam
+  na mesma linha. São os resultados da simulação mostrada no replay (uma rodada), não a média do **Avaliar**.
+- **Clique no mapa:** clicar num veículo, numa via, num conector, numa medição, num semáforo ou numa balsa mostra um
+  cartão com os dados dele: velocidade do veículo, volume e velocidade média da via, valores da medição no período
+  todo e no intervalo daquele instante, veículos a bordo e ocupação da balsa. As medições aparecem no mapa como no
+  programa (barra azul, vermelha ou verde).
+
 **Como publicar:**
 
 1. Pare a simulação, se estiver rodando, e abra **Arquivo → Publicar para web…**
@@ -597,7 +607,7 @@ nem simula de novo.
 |---|---|
 | `index.html`, `projetos.json` | a página inicial, com um card por projeto |
 | `ver/` | o visualizador, o mesmo para todos os projetos |
-| `p/nome-do-projeto/` | o projeto: a rede de cada cenário, o replay, a foto de fundo e a capa do card |
+| `p/nome-do-projeto/` | o projeto: a rede de cada cenário, o replay, os resultados, a foto de fundo e a capa do card |
 
 **Publicar de novo** o mesmo projeto atualiza o card e o replay dele e mantém o link, mesmo que o título mude. O
 título, a descrição e o endereço ficam gravados no projeto: salve-o depois de publicar. Os outros projetos do site

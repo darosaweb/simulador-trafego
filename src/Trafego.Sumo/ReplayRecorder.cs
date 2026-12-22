@@ -89,7 +89,7 @@ public static class ReplayRecorder
         Array.Fill(hulls, new ReplayHull(-1, 0, 0));
         foreach (var view in s.Ferries ?? [])
             if (slots.TryGetValue((view.FerryId, view.Vessel), out var slot))
-                hulls[slot] = new ReplayHull(view.LinkId, view.From, view.To);
+                hulls[slot] = new ReplayHull(view.LinkId, view.From, view.To, view.Aboard);
         return hulls;
     }
 }

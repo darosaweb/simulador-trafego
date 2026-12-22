@@ -33,6 +33,19 @@ public sealed class WebSignal
     public double[] B { get; set; } = [];
 }
 
+/// <summary>Medição no mapa: as barras que atravessam a pista (uma, ou duas no tempo de viagem) e, na fila, a área medida.</summary>
+public sealed class WebMeasurement
+{
+    public int Id { get; set; }
+    public string Name { get; set; } = "";
+    /// <summary>"count", "queue" ou "travelTime".</summary>
+    public string Kind { get; set; } = "";
+    /// <summary>Cada barra: x0, y0, x1, y1.</summary>
+    public List<double[]> Bars { get; set; } = [];
+    /// <summary>Fila: contorno do trecho a montante em que ela é medida.</summary>
+    public double[]? Area { get; set; }
+}
+
 /// <summary>Balsa: o replay traz, para cada embarcação, em que link e em que trecho dele o casco está.</summary>
 public sealed class WebFerry
 {
@@ -56,6 +69,7 @@ public sealed class WebScene
     public List<WebRoad> Connectors { get; set; } = [];
     public List<WebSignal> Signals { get; set; } = [];
     public List<WebFerry> Ferries { get; set; } = [];
+    public List<WebMeasurement> Measurements { get; set; } = [];
 
     public static readonly JsonSerializerOptions Json = new()
     {
@@ -137,6 +151,16 @@ public sealed class WebScene
                 Id = f.Id, Name = f.Name, Vessels = Math.Max(1, f.Vessels), Lanes = Math.Max(1, f.DeckLanes), LaneWidth = Ferry.DeckLaneWidth,
             });
 
+        foreach (var m in net.Measurements)
+        {
+            if (net.FindLink(m.LinkId) is not { Points.Count: >= 2 } link) continue;
+            var item = new WebMeasurement { Id = m.Id, Name = m.Name, Kind = WebResults.KindKey(m.Kind), Bars = [Bar(link, m.S)] };
+            if (m.Kind == MeasurementKind.TravelTime && net.FindLink(m.ToLinkId) is { Points.Count: >= 2 } to) item.Bars.Add(Bar(to, m.ToS));
+            if (m.Kind == MeasurementKind.Queue && link.Axis().Slice(m.S - m.QueueLength, m.S) is { Count: >= 2 } slice)
+                item.Area = Flat(Ribbon(slice, -link.TotalWidth / 2, link.TotalWidth / 2));
+            scene.Measurements.Add(item);
+        }
+
         scene.Bounds = minX > maxX ? [-100, -100, 100, 100] : [Round(minX), Round(minY), Round(maxX), Round(maxY)];
         return scene;
     }
@@ -147,6 +171,14 @@ public sealed class WebScene
         var r = Polyline.Offset(axis, right);
         r.Reverse();
         return [.. l, .. r];
+    }
+
+    /// <summary>Barra atravessando o link na posição s, um pouco mais larga que ele.</summary>
+    private static double[] Bar(Link link, double s)
+    {
+        var at = link.Axis().At(s);
+        var n = at.Tangent.LeftNormal() * (link.TotalWidth / 2 + 0.5);
+        return Flat([at.Point + n, at.Point - n]);
     }
 
     private static double Round(double v) => Math.Round(v, 2);

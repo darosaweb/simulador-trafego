@@ -38,6 +38,8 @@ public sealed class WebScenarioFiles
     public string Name { get; set; } = "";
     public string Scene { get; set; } = "";
     public string Replay { get; set; } = "";
+    /// <summary>Resultados da simulação do replay ("" nas publicações antigas, que não os tinham).</summary>
+    public string Results { get; set; } = "";
 }
 
 /// <summary>O que o visualizador carrega de um projeto publicado (p/&lt;slug&gt;/projeto.json).</summary>
@@ -59,7 +61,7 @@ public sealed record WebPublishResult(string Slug, string ProjectDirectory, SimS
 /// index.html, projetos.json      página inicial, com um card por projeto
 /// ver/                           o visualizador (o mesmo para todos os projetos: ver/?p=slug)
 /// p/&lt;slug&gt;/projeto.json          título, foto e cenários do projeto
-/// p/&lt;slug&gt;/cena-N.json, replay-N.bin, fundo.*, capa.png
+/// p/&lt;slug&gt;/cena-N.json, replay-N.bin, resultados-N.json, fundo.*, capa.png
 /// </code>
 /// Publicar de novo o mesmo projeto substitui a pasta dele; os outros projetos do site ficam como estão.
 /// </summary>
@@ -135,6 +137,10 @@ public static class WebPublisher
                         new Progress(f => progress?.Report(((index + f) / count, $"{label}: simulando e gravando… {f * 100:0}%"))), cancel);
                     if (i == project.ActiveScenario || cover is null) cover = snapshot;
                 }
+                // A sessão do replay já fechou: as saídas do SUMO dessa mesma rodada viram os resultados da página.
+                files.Results = $"resultados-{i}.json";
+                File.WriteAllText(Path.Combine(staging, files.Results),
+                    WebResults.From(ResultReader.Read(scenario, ReplayRecorder.OutputPrefix, scenario.Seed)).ToJson());
                 manifest.Scenarios.Add(files);
             }
             File.WriteAllText(Path.Combine(staging, ManifestFile), JsonSerializer.Serialize(manifest, Json));

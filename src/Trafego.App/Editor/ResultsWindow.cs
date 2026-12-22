@@ -239,14 +239,14 @@ public sealed class ResultsWindow : Window
         var rows = new List<(string Label, Func<ResultSet, double> Value, bool LowerIsBetter)>();
         foreach (var (key, label, unit) in NetworkKpis.Fields)
             rows.Add(($"{label}{(unit.Length > 0 ? $" ({unit})" : "")}", s => s.Kpi(key).Mean,
-                key is not (nameof(NetworkKpis.Completed) or nameof(NetworkKpis.MeanSpeedKmh))));
+                NetworkKpis.LowerIsBetter(key)));
         // Medições com o mesmo nome nos dois cenários comparam entre si (ex.: "Fila aproximação norte").
         var names = chosen.SelectMany(c => c.Set.MeanMeasurements().Select(m => (m.Name, m.Kind))).Distinct();
         foreach (var (name, kind) in names)
             foreach (var (key, label) in MeasurementResult.FieldsOf(kind))
                 rows.Add(($"{name}: {label}",
                     s => s.MeanMeasurements().FirstOrDefault(m => m.Name == name && m.Kind == kind)?.Total.GetValueOrDefault(key, double.NaN) ?? double.NaN,
-                    !(key is "volume" or "vehicles" or "speed" or "trips" or "occupancy")));
+                    MeasurementResult.LowerIsBetter(key)));
 
         var grid = NewGrid(headers.Count, rows.Count + 1);
         for (var c = 0; c < headers.Count; c++) Put(grid, 0, c, Bold(headers[c], maxWidth: 200));

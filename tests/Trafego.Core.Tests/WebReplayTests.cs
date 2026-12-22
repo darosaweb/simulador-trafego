@@ -15,7 +15,7 @@ public class WebReplayTests(ITestOutputHelper output)
         var b = new ReplayBuilder(begin: 25200, frameSeconds: 0.5, signals: 2, hulls: 1);
         b.AddFrame([new("a", 10.004, -3.5, 0, 4.5, 1.8, false)], [ReplaySignal.Red, ReplaySignal.Green], [new(7, 0, 0.25)]);
         b.AddFrame([new("a", 12.5, -3.5, Math.PI / 2, 4.5, 1.8, false), new("b", -1000.25, 2000.5, -Math.PI / 2, 12, 2.5, true)],
-            [ReplaySignal.Amber, ReplaySignal.Green], [new(7, 0.1, 0.35)]);
+            [ReplaySignal.Amber, ReplaySignal.Green], [new(7, 0.1, 0.35, Aboard: 12)]);
         b.AddFrame([new("b", -1001, 2000.5, Math.PI, 12, 2.5, true)], [ReplaySignal.Red, ReplaySignal.Red], [new(-1, 0, 0)]);
         using var stream = new MemoryStream();
         b.Write(stream);
@@ -38,6 +38,7 @@ public class WebReplayTests(ITestOutputHelper output)
         Assert.Equal([ReplaySignal.Red, ReplaySignal.Amber, ReplaySignal.Red], r.Signals[0]);
         Assert.Equal(7, r.Hulls[0][1].LinkId);
         Assert.Equal(0.35, r.Hulls[0][1].To, 4);
+        Assert.Equal([0, 12, 0], r.Hulls[0].Select(h => h.Aboard));
         Assert.Equal(-1, r.Hulls[0][2].LinkId);
         Assert.Single(r.At(0));
         Assert.Equal(2, r.At(1).Count());
@@ -47,7 +48,15 @@ public class WebReplayTests(ITestOutputHelper output)
     public void Cena_traz_a_rede_pronta_para_desenhar()
     {
         var (net, ferry, yard) = FerryTests.YardRiver();
+        var road = net.Links[0];
+        net.AddMeasurement(MeasurementKind.Count, road, 50).Name = "Chegada";
+        net.AddMeasurement(MeasurementKind.Queue, road, 300).Name = "Fila antes do pátio";
         var scene = WebScene.FromJson(WebScene.From(net, "Com pátio").ToJson());
+        Assert.Equal(["count", "queue"], scene.Measurements.Select(m => m.Kind));
+        Assert.Equal("Chegada", scene.Measurements[0].Name);
+        Assert.Equal([-350, -2.25, -350, 2.25], scene.Measurements[0].Bars.Single());   // atravessa a via, meio metro além de cada borda
+        Assert.Null(scene.Measurements[0].Area);
+        Assert.NotNull(scene.Measurements[1].Area);
         Assert.Equal("Com pátio", scene.Name);
         Assert.Equal(net.Links.Count, scene.Links.Count);
         Assert.Equal(net.Connectors.Count, scene.Connectors.Count);
@@ -75,6 +84,7 @@ public class WebReplayTests(ITestOutputHelper output)
     {
         if (!LibsumoSession.Available) return;
         var (net, ferry, _) = FerryTests.YardRiver();
+        net.AddMeasurement(MeasurementKind.Count, net.Links[0], 50).Name = "Chegada";
         var project = new Project { Simulation = new SimulationSettings { StartTimeOfDay = 7 * 3600, DurationMinutes = 12 } };
         project.Scenarios[0].Name = "Com pátio";
         project.Scenarios[0].Network = net;
@@ -108,6 +118,25 @@ public class WebReplayTests(ITestOutputHelper output)
             Assert.All(hull, h => Assert.Equal(ferry.LinkId, h.LinkId));
             Assert.True(hull[0].From < 0.01);
             Assert.Contains(hull, h => h.To > 0.99);
+            Assert.True(hull.Max(h => h.Aboard) >= 10, $"no máximo {hull.Max(h => h.Aboard)} a bordo");
+
+            // Os resultados da mesma rodada: a rede, a contagem e a balsa, já com rótulo e sentido do "melhor".
+            Assert.Contains("\"results\": \"resultados-0.json\"", File.ReadAllText(Path.Combine(dir, WebPublisher.ManifestFile)));
+            var results = WebResults.FromJson(File.ReadAllText(Path.Combine(dir, "resultados-0.json")));
+            var completed = results.Network.Single(i => i.Key == "Completed");
+            Assert.Equal(("Veículos atendidos (veíc)", false), (completed.Label, completed.LowerIsBetter));
+            Assert.True(completed.Value > 10);
+            Assert.True(results.Network.Single(i => i.Key == "MeanDelay").LowerIsBetter);
+            Assert.Equal(["count", "ferry"], results.Measurements.Select(m => m.Kind));
+            var count = results.Measurements[0];
+            Assert.Equal(("Chegada", "Contagem"), (count.Name, count.KindName));
+            Assert.InRange(count.Total.Single(i => i.Key == "volume").Value ?? 0, 200, 400);
+            Assert.Single(count.Intervals);                           // 12 min: um intervalo de 15
+            Assert.Equal(count.Total.Count, count.Intervals[0].Values.Count);
+            var boat = results.Measurements[1];
+            Assert.True(boat.Total.Single(i => i.Key == "trips").Value >= 2);
+            Assert.False(boat.Total.Single(i => i.Key == "occupancy").LowerIsBetter);
+            Assert.Contains(results.Links, l => l.VolumeVph > 100);
 
             // A bordo, os veículos ficam lado a lado nas 4 faixas do casco (a travessia é reta, em y = 0).
             var scene = WebScene.FromJson(File.ReadAllText(Path.Combine(dir, "cena-0.json")));
